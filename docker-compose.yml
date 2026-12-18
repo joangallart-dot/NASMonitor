@@ -1,0 +1,12 @@
+services:
+  nas-agent:
+    build: .
+    container_name: nas-agent
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - NAS_AGENT_PORT=9595
+    volumes:
+      # Nomes lectura: sense aixo el contenidor veuria el seu propi disc,
+      # no la capacitat real dels volums del NAS.
+      - /share:/share:ro

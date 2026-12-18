@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NAS Monitor · TS-453</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1000px 500px at 20% -10%,#1b2a4a 0%,#080a0f 55%);color:#e5e7eb;
+       font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;min-height:100vh}
+  .wrap{max-width:1300px;margin:0 auto}
+  h1{font-size:24px;font-weight:800;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .badge{font-size:11px;font-weight:700;color:#93c5fd;background:#14213d;padding:5px 10px;
+         border-radius:999px;border:1px solid #24365e}
+  .status{margin-left:auto;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;
+          border:1px solid #232836;background:#12161f}
+  .status.ok{color:#4ade80;border-color:#14532d;background:#0c2417}
+  .status.err{color:#f87171;border-color:#7f1d1d;background:#2a0f0f}
+  .subhead{color:#9ca3af;font-size:12px;margin:6px 0 16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:14px}
+  .card{background:rgba(18,22,31,.92);border:1px solid #1e2635;border-radius:16px;padding:14px}
+  .label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#8b93a7;font-weight:700}
+  .value{font-size:30px;font-weight:800;margin-top:6px;line-height:1.1}
+  .value small{font-size:13px;color:#8b93a7;font-weight:600}
+  .sub{font-size:11px;color:#8b93a7;margin-top:6px;line-height:1.5}
+  .bar{height:7px;background:#080a0f;border-radius:99px;overflow:hidden;margin-top:9px;border:1px solid #1e2635}
+  .bar>div{height:100%;width:0%;transition:width .5s}
+  .cores{display:flex;gap:6px;margin-top:10px}
+  .core{flex:1;text-align:center;font-size:10px;color:#8b93a7}
+  .core .track{height:44px;background:#080a0f;border:1px solid #1e2635;border-radius:6px;
+               display:flex;align-items:flex-end;overflow:hidden;margin-bottom:4px}
+  .core .fill{width:100%;background:linear-gradient(180deg,#a78bfa,#5b8def);transition:height .5s}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  @media(max-width:900px){.charts{grid-template-columns:1fr}}
+  .chart-title{font-size:12px;font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between}
+  .chart-title span{color:#8b93a7;font-weight:600}
+  canvas{width:100%;height:190px;display:block}
+  .ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .port-head{display:flex;justify-content:space-between;align-items:center}
+  .port-name{font-weight:800;font-size:15px}
+  .pill{font-size:10px;font-weight:700;padding:4px 9px;border-radius:999px;border:1px solid #24365e;color:#93c5fd;background:#14213d}
+  .pill.down{color:#f87171;border-color:#7f1d1d;background:#2a0f0f}
+  .rx{color:#60a5fa}.tx{color:#fb923c}
+  .port-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .port-nums .n{font-size:20px;font-weight:800}
+  .port-nums .n small{font-size:11px;color:#8b93a7}
+  .error{display:none;background:#2a0f0f;border:1px solid #7f1d1d;color:#fecaca;border-radius:14px;
+         padding:14px;margin-bottom:14px;font-size:13px;line-height:1.6}
+  .error.show{display:block}
+  footer{color:#6b7280;font-size:11px;margin-top:16px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🖧 NAS Monitor <span class="badge">TS-453 · port 9595</span>
+      <span id="status" class="status">🟡 connectant…</span></h1>
+  <div class="subhead" id="subhead">Estat del NAS en directe, des de la planta baixa.</div>
+
+  <div class="error" id="error"></div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">🔥 CPU</div>
+      <div class="value" id="cpu">--<small>%</small></div>
+      <div class="bar"><div id="cpuBar" style="background:linear-gradient(90deg,#5b8def,#a78bfa)"></div></div>
+      <div class="cores" id="cores"></div>
+      <div class="sub" id="cpuSub">--</div>
+    </div>
+    <div class="card">
+      <div class="label">🧠 Memòria RAM</div>
+      <div class="value" id="ram">--<small>%</small></div>
+      <div class="bar"><div id="ramBar" style="background:#4ade80"></div></div>
+      <div class="sub" id="ramSub">--</div>
+    </div>
+    <div class="card">
+      <div class="label">💾 Discos</div>
+      <div class="value" id="disk">--<small>%</small></div>
+      <div class="bar"><div id="diskBar" style="background:#fb923c"></div></div>
+      <div class="sub" id="diskSub">--</div>
+    </div>
+    <div class="card">
+      <div class="label">🌐 Xarxa total</div>
+      <div class="value" style="font-size:22px">
+        <span class="rx">⬇ <span id="rxTot">--</span></span>
+        <span class="tx">⬆ <span id="txTot">--</span></span><small> Mbps</small>
+      </div>
+      <div class="sub" id="netSub">--</div>
+      <div class="sub" id="uptime">--</div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="card">
+      <div class="chart-title">📈 CPU i RAM <span>últims 2 minuts</span></div>
+      <canvas id="chartCpu"></canvas>
+    </div>
+    <div class="card">
+      <div class="chart-title">📈 Xarxa RX / TX (Mbps) <span>últims 2 minuts</span></div>
+      <canvas id="chartNet"></canvas>
+    </div>
+  </div>
+
+  <div class="label" style="margin-bottom:8px">🔌 Ports LAN</div>
+  <div class="ports" id="ports"></div>
+
+  <footer id="footer">NAS Monitor v5.1 · s'actualitza cada 2 segons · només xarxa de casa</footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+
+// On demanar les dades:
+// - Si el panell ve del NAS (http://192.168.1.100:9595), al mateix lloc: /metrics
+// - Si s'obre com a fitxer local, a la IP del NAS
+// - Es pot forçar amb ?nas=http://192.168.1.100:9595
+const params = new URLSearchParams(location.search);
+let base = params.get("nas") || "";
+if (!base && location.protocol === "file:") base = "http://192.168.1.100:9595";
+const METRICS_URL = base.replace(/\/$/, "") + "/metrics";
+
+const MAX = 60;               // 60 mostres x 2 s = 2 minuts
+const hist = { cpu: [], ram: [], rx: [], tx: [] };
+let failures = 0;
+
+function fmtUptime(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
+        m = Math.floor(sec % 3600 / 60);
+  return "En marxa des de fa " + (d ? d + " d " : "") + h + " h " + m + " min";
+}
+
+function drawChart(canvas, series) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  let max = series.fixedMax || 0;
+  if (!max) {
+    max = 1;
+    series.lines.forEach(l => l.data.forEach(v => { if (v > max) max = v; }));
+    max *= 1.15;
+  }
+  // Graella
+  ctx.strokeStyle = "rgba(148,163,184,.14)"; ctx.lineWidth = 1;
+  ctx.fillStyle = "#6b7280"; ctx.font = "10px system-ui";
+  for (let i = 0; i <= 4; i++) {
+    const y = 8 + (h - 24) * i / 4;
+    ctx.beginPath(); ctx.moveTo(34, y); ctx.lineTo(w - 4, y); ctx.stroke();
+    ctx.fillText((max * (1 - i / 4)).toFixed(max < 10 ? 1 : 0), 2, y + 3);
+  }
+  series.lines.forEach(line => {
+    const data = line.data;
+    if (data.length < 2) return;
+    const stepX = (w - 40) / (MAX - 1);
+    const x0 = 34 + (MAX - data.length) * stepX;
+    const yOf = v => 8 + (h - 24) * (1 - Math.min(v, max) / max);
+    ctx.beginPath();
+    data.forEach((v, i) => {
+      const x = x0 + i * stepX, y = yOf(v);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.strokeStyle = line.color; ctx.lineWidth = 2; ctx.stroke();
+    ctx.lineTo(x0 + (data.length - 1) * stepX, h - 16);
+    ctx.lineTo(x0, h - 16); ctx.closePath();
+    ctx.fillStyle = line.color + "22"; ctx.fill();
+  });
+  // Llegenda
+  let lx = 38;
+  ctx.font = "bold 10px system-ui";
+  series.lines.forEach(line => {
+    ctx.fillStyle = line.color;
+    ctx.fillText("— " + line.label, lx, h - 3);
+    lx += ctx.measureText("— " + line.label).width + 16;
+  });
+}
+
+function renderPorts(ifaces) {
+  const names = Object.keys(ifaces).sort();
+  $("ports").innerHTML = names.map(name => {
+    const d = ifaces[name];
+    const up = d.is_up !== false;
+    const speed = d.speed_mbps ? " · " + (d.speed_mbps >= 1000
+        ? (d.speed_mbps / 1000) + " Gbps" : d.speed_mbps + " Mbps") : "";
+    const pill = up ? '<span class="pill">actiu' + speed + '</span>'
+                    : '<span class="pill down">sense enllaç</span>';
+    return `<div class="card">
+      <div class="port-head"><span class="port-name">${name.toUpperCase()}</span>${pill}</div>
+      <div class="port-nums">
+        <div><div class="label rx">⬇ Rep (RX)</div>
+             <div class="n">${d.rx_mbps.toFixed(2)}<small> Mbps</small></div>
+             <div class="sub">${d.total_recv_gb} GB en total</div></div>
+        <div><div class="label tx">⬆ Envia (TX)</div>
+             <div class="n">${d.tx_mbps.toFixed(2)}<small> Mbps</small></div>
+             <div class="sub">${d.total_sent_gb} GB en total</div></div>
+      </div>
+      <div class="sub">📦 ${d.packets_recv.toLocaleString("ca")} paquets rebuts</div>
+    </div>`;
+  }).join("");
+}
+
+async function refresh() {
+  try {
+    const r = await fetch(METRICS_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    failures = 0;
+    $("error").className = "error";
+    $("status").textContent = "🟢 connectat";
+    $("status").className = "status ok";
+    $("subhead").textContent = "NAS " + j.hostname + " · actualitzat a les " +
+      new Date().toLocaleTimeString("ca");
+
+    $("cpu").innerHTML = j.cpu_percent.toFixed(1) + "<small>%</small>";
+    $("cpuBar").style.width = j.cpu_percent + "%";
+    $("cores").innerHTML = (j.cpu_per_core || []).map((c, i) =>
+      `<div class="core"><div class="track"><div class="fill" style="height:${c}%"></div></div>` +
+      `Nucli ${i + 1}<br>${c.toFixed(0)}%</div>`).join("");
+    const temps = Object.entries(j.temperatures || {})
+      .map(([k, v]) => k + " " + v + "°C").join(" · ");
+    $("cpuSub").textContent =
+      (j.load_avg && j.load_avg.length ? "Càrrega: " + j.load_avg.join(" / ") : "") +
+      (temps ? " · " + temps : "");
+
+    $("ram").innerHTML = j.ram_percent.toFixed(1) + "<small>%</small>";
+    $("ramBar").style.width = j.ram_percent + "%";
+    $("ramSub").textContent = j.ram_used_gb + " / " + j.ram_total_gb +
+      " GB · " + j.ram_available_gb + " GB lliures";
+
+    $("disk").innerHTML = j.disk_percent.toFixed(1) + "<small>%</small>";
+    $("diskBar").style.width = j.disk_percent + "%";
+    $("diskSub").innerHTML = (j.disks || []).map(d =>
+      d.path.replace("/share/", "") + ": " + d.used_gb + " / " + d.total_gb +
+      " GB (" + d.free_gb + " lliures)").join("<br>");
+
+    $("rxTot").textContent = j.net_rx_mbps.toFixed(2);
+    $("txTot").textContent = j.net_tx_mbps.toFixed(2);
+    $("netSub").textContent = j.net_total_recv_gb + " GB rebuts · " +
+      j.net_total_sent_gb + " GB enviats des de l'engegada";
+    $("uptime").textContent = fmtUptime(j.uptime_sec);
+
+    hist.cpu.push(j.cpu_percent); hist.ram.push(j.ram_percent);
+    hist.rx.push(j.net_rx_mbps);  hist.tx.push(j.net_tx_mbps);
+    Object.values(hist).forEach(a => { if (a.length > MAX) a.shift(); });
+    drawChart($("chartCpu"), { fixedMax: 100, lines: [
+      { label: "CPU %", data: hist.cpu, color: "#a78bfa" },
+      { label: "RAM %", data: hist.ram, color: "#4ade80" } ] });
+    drawChart($("chartNet"), { lines: [
+      { label: "RX Mbps", data: hist.rx, color: "#60a5fa" },
+      { label: "TX Mbps", data: hist.tx, color: "#fb923c" } ] });
+
+    renderPorts(j.net_interfaces || {});
+  } catch (e) {
+    failures++;
+    $("status").textContent = "🔴 sense connexió";
+    $("status").className = "status err";
+    if (failures >= 2) {
+      $("error").innerHTML = "No puc llegir <b>" + METRICS_URL + "</b> (" + e.message + ")." +
+        "<br>Comprova que el contenidor <b>nas-agent</b> està en marxa al NAS i que la IP és la seva." +
+        "<br>Ho torno a provar tot sol cada 2 segons.";
+      $("error").className = "error show";
+    }
+  }
+}
+
+refresh();
+setInterval(refresh, 2000);
+window.addEventListener("resize", refresh);
+</script>
+</body>
+</html>
